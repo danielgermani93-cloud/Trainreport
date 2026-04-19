@@ -1,0 +1,757 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TrainReport - Sistema Segnalazioni Ferroviarie</title>
+  <style>
+    :root {
+      --glass-bg: rgba(255, 255, 255, 0.06);
+      --glass-border: rgba(255, 255, 255, 0.12);
+      --glass-highlight: rgba(255, 255, 255, 0.2);
+      --accent: #00f3ff;
+      --accent-secondary: #7000ff;
+      --accent-glow: rgba(0, 243, 255, 0.3);
+      --text-main: #e6f9ff;
+      --text-muted: #8aa3b5;
+      --bg-deep: #05080f;
+      --bg-gradient: radial-gradient(circle at 20% 30%, #0f172a 0%, var(--bg-deep) 70%);
+      --danger: #ff3b6e;
+      --success: #00ff9d;
+      --warning: #ffc107;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: var(--bg-gradient);
+      color: var(--text-main);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      padding: 2rem 1rem;
+    }
+    .app-container { width: 100%; max-width: 680px; margin-top: 1rem; }
+    
+    .glass-capsule {
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      border-radius: 50px;
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      padding: 1.8rem;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.5), inset 0 1px 0 var(--glass-highlight);
+      position: relative;
+      overflow: hidden;
+      transition: transform 0.3s ease;
+    }
+    .glass-capsule::before {
+      content: ''; position: absolute; top: -50%; left: -50%;
+      width: 200%; height: 200%;
+      background: radial-gradient(circle, var(--accent-glow) 0%, transparent 65%);
+      opacity: 0.3; pointer-events: none; z-index: -1;
+    }
+
+    h1, h2 { text-align: center; margin-bottom: 1.2rem; font-weight: 600; letter-spacing: 0.5px; }
+    .subtitle { text-align: center; color: var(--text-muted); margin-bottom: 1.5rem; font-size: 0.9rem; }
+    
+    .tabs { display: flex; gap: 0.8rem; margin-bottom: 1.5rem; }
+    .tab {
+      flex: 1; text-align: center; padding: 0.9rem; border-radius: 40px;
+      cursor: pointer; background: rgba(255,255,255,0.04); border: 1px solid transparent;
+      color: var(--text-muted); transition: all 0.3s; font-size: 0.95rem;
+      position: relative;
+    }
+    .tab:hover { background: rgba(255,255,255,0.08); }
+    .tab.active {
+      background: linear-gradient(135deg, var(--accent), var(--accent-secondary));
+      color: #000; font-weight: 600; border-color: rgba(255,255,255,0.3);
+      box-shadow: 0 4px 20px var(--accent-glow);
+    }
+    .tab.locked::after {
+      content: '🔒'; position: absolute; top: 0.5rem; right: 0.8rem; font-size: 0.8rem;
+    }
+    .tab.locked:hover::after { animation: pulse 1s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+
+    .input-field {
+      width: 100%; padding: 1rem 1.3rem; margin: 0.6rem 0;
+      background: rgba(255,255,255,0.05); border: 1px solid var(--glass-border);
+      border-radius: 50px; color: var(--text-main); font-size: 1rem;
+      outline: none; transition: all 0.3s;
+    }
+    .input-field:focus {
+      border-color: var(--accent); box-shadow: 0 0 15px var(--accent-glow);
+      background: rgba(255,255,255,0.08);
+    }
+    .input-field::placeholder { color: var(--text-muted); }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
+      padding: 0.9rem 1.6rem; margin: 0.6rem 0.3rem; border: none; border-radius: 50px;
+      background: linear-gradient(135deg, var(--accent), #0088ff); color: #000;
+      font-weight: 600; cursor: pointer; transition: transform 0.2s, box-shadow 0.2s; font-size: 0.95rem;
+    }
+    .btn:hover { transform: translateY(-2px); box-shadow: 0 8px 24px var(--accent-glow); }
+    .btn-secondary { background: rgba(255,255,255,0.1); color: var(--text-main); }
+    .btn-secondary:hover { background: rgba(255,255,255,0.15); box-shadow: none; }
+    .btn-danger { background: rgba(255, 59, 110, 0.15); color: var(--danger); border: 1px solid rgba(255,59,110,0.3); }
+    .btn-danger:hover { background: rgba(255, 59, 110, 0.25); box-shadow: 0 4px 15px rgba(255,59,110,0.2); }
+    .btn-success { background: rgba(0, 255, 157, 0.15); color: var(--success); border: 1px solid rgba(0,255,157,0.3); }
+    .btn-success:hover { background: rgba(0, 255, 157, 0.25); }
+    .btn-warning { background: rgba(255, 193, 7, 0.15); color: var(--warning); border: 1px solid rgba(255,193,7,0.3); }
+    .btn-warning:hover { background: rgba(255, 193, 7, 0.25); }
+
+    /* Builder Specific */
+    .carriage-builder {
+      background: rgba(0,0,0,0.25); border-radius: 40px; padding: 1.2rem;
+      margin: 1rem 0; border: 1px solid var(--glass-border);
+    }
+    .carriage-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.8rem; }
+    .options-container { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.5rem 0; }
+    .option-pill {
+      background: rgba(0, 243, 255, 0.15); padding: 0.4rem 0.9rem; border-radius: 30px;
+      font-size: 0.85rem; display: flex; align-items: center; gap: 0.4rem;
+      border: 1px solid var(--accent); color: var(--accent);
+    }
+    .option-pill .remove-opt { cursor: pointer; color: var(--danger); font-weight: bold; margin-left: 0.3rem; }
+
+    /* Fill Specific - Checkbox Capsules */
+    .carriage-section { margin: 1.5rem 0; }
+    .carriage-title { font-size: 1.1rem; margin-bottom: 0.8rem; color: var(--accent); font-weight: 500; }
+    .checkbox-grid { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+    .check-capsule {
+      position: relative; display: inline-block;
+    }
+    .check-capsule input { position: absolute; opacity: 0; cursor: pointer; }
+    .check-capsule label {
+      display: block; padding: 0.7rem 1.2rem; border-radius: 40px;
+      background: rgba(255,255,255,0.05); border: 1px solid var(--glass-border);
+      cursor: pointer; transition: all 0.25s ease; font-size: 0.95rem; user-select: none;
+    }
+    .check-capsule input:checked + label {
+      background: var(--accent-glow); border-color: var(--accent);
+      color: #fff; box-shadow: 0 0 12px var(--accent-glow);
+      transform: scale(1.03);
+    }
+    .check-capsule label:hover { background: rgba(255,255,255,0.1); }
+
+    /* Dashboard */
+    .response-card {
+      background: rgba(255,255,255,0.04); border-radius: 40px; padding: 1.2rem;
+      margin: 0.8rem 0; border: 1px solid var(--glass-border); border-left: 4px solid var(--accent);
+    }
+    .resp-meta { display: flex; justify-content: space-between; margin-bottom: 0.6rem; color: var(--text-muted); font-size: 0.85rem; flex-wrap: wrap; gap: 0.5rem; }
+    .resp-field { margin: 0.4rem 0; }
+    .resp-label { color: var(--accent); font-weight: 500; }
+    .badge { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 20px; background: rgba(0,243,255,0.1); color: var(--accent); font-size: 0.75rem; margin-left: 0.4rem; }
+    .selection-tag { display: inline-block; margin: 0.2rem 0.3rem 0 0; padding: 0.2rem 0.6rem; background: rgba(0,243,255,0.15); border: 1px solid var(--accent); border-radius: 20px; font-size: 0.85rem; }
+
+    .hidden { display: none !important; }
+    .share-box {
+      text-align: center; margin-top: 1.5rem; padding: 1.2rem;
+      background: rgba(0,0,0,0.3); border-radius: 30px; border: 1px dashed var(--glass-border);
+    }
+    .share-box a { text-decoration: none; }
+    .link-display {
+      background: rgba(0,0,0,0.4); padding: 0.8rem; border-radius: 20px;
+      margin: 0.8rem 0; word-break: break-all; font-family: monospace;
+      font-size: 0.85rem; color: var(--accent); border: 1px solid var(--glass-border);
+    }
+    .info-box {
+      background: rgba(0, 243, 255, 0.08); border: 1px solid var(--accent);
+      border-radius: 20px; padding: 1rem; margin: 1rem 0; font-size: 0.9rem;
+    }
+    .info-box strong { color: var(--accent); }
+    .info-box.warning { background: rgba(255, 193, 7, 0.1); border-color: var(--warning); }
+    .info-box.warning strong { color: var(--warning); }
+
+    /* 🔐 ADMIN LOGIN MODAL */
+    .modal-overlay {
+      position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+      background: rgba(0,0,0,0.85); backdrop-filter: blur(8px);
+      display: flex; justify-content: center; align-items: center;
+      z-index: 1000; animation: fadeIn 0.3s ease;
+    }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    
+    .modal {
+      background: var(--glass-bg); border: 1px solid var(--glass-border);
+      border-radius: 40px; padding: 2rem; width: 90%; max-width: 400px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.6), inset 0 1px 0 var(--glass-highlight);
+      text-align: center;
+    }
+    .modal h3 { margin-bottom: 1rem; color: var(--accent); }
+    .modal input { margin: 0.5rem 0 1rem; }
+    .modal-buttons { display: flex; gap: 0.8rem; justify-content: center; margin-top: 1rem; }
+    .error-msg { color: var(--danger); font-size: 0.85rem; margin-top: 0.5rem; min-height: 1.2rem; }
+    
+    .admin-badge {
+      display: inline-flex; align-items: center; gap: 0.3rem;
+      background: rgba(0, 255, 157, 0.15); color: var(--success);
+      padding: 0.3rem 0.8rem; border-radius: 20px; font-size: 0.8rem;
+      margin-left: 0.5rem; border: 1px solid rgba(0,255,157,0.3);
+    }
+    .logout-btn {
+      background: none; border: none; color: var(--text-muted);
+      cursor: pointer; font-size: 0.85rem; padding: 0.3rem 0.6rem;
+      border-radius: 15px; transition: all 0.2s;
+    }
+    .logout-btn:hover { background: rgba(255,59,110,0.2); color: var(--danger); }
+
+    /* Loading indicator */
+    .loading {
+      display: inline-block; width: 1.2rem; height: 1.2rem;
+      border: 2px solid rgba(255,255,255,0.3);
+      border-radius: 50%; border-top-color: var(--accent);
+      animation: spin 0.8s linear infinite; margin-right: 0.5rem;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .btn.loading { pointer-events: none; opacity: 0.8; }
+
+    @media (max-width: 480px) {
+      .app-container { padding: 0.5rem; }
+      .glass-capsule { padding: 1.5rem 1rem; border-radius: 35px; }
+      .tabs { flex-direction: column; gap: 0.5rem; }
+      .btn { width: 100%; margin: 0.5rem 0; }
+      .modal { padding: 1.5rem; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-container">
+    <div class="glass-capsule">
+      <h1>🚄 TrainReport</h1>
+      <p class="subtitle">Sistema di Segnalazioni Ferroviarie</p>
+      
+      <div class="tabs">
+        <div class="tab locked" data-view="create" id="tab-create">🛠 Crea Modulo</div>
+        <div class="tab active" data-view="fill" id="tab-fill">📝 Compila</div>
+        <div class="tab locked" data-view="dashboard" id="tab-dashboard">📊 Risposte</div>
+      </div>
+
+      <!-- 🔐 ADMIN STATUS -->
+      <div id="admin-status" class="hidden" style="text-align: right; margin-bottom: 0.5rem;">
+        <span class="admin-badge">🔐 Admin</span>
+        <button class="logout-btn" onclick="logout()">Esci</button>
+      </div>
+
+      <!-- VIEW: CREATE (PROTETTA) -->
+      <div id="view-create" class="hidden">
+        <div class="info-box warning">
+          <strong>🔐 Area Amministrativa</strong><br>
+          Solo gli utenti autorizzati possono creare moduli.
+        </div>
+        
+        <div class="info-box">
+          <strong>📋 Come creare un modulo:</strong><br>
+          1. Inserisci il titolo e le etichette<br>
+          2. Aggiungi le vetture con le relative opzioni di segnalazione<br>
+          3. Salva e condividi il link su WhatsApp
+        </div>
+        
+        <input type="text" id="form-title" class="input-field" placeholder="Titolo (es. Controllo Materiale Rotabile)" value="Controllo Igienizzazione Treni">
+        <input type="text" id="label-train" class="input-field" value="N. Treno" placeholder="Etichetta Treno">
+        <input type="text" id="label-track" class="input-field" value="Binario" placeholder="Etichetta Binario">
+        
+        <div id="carriages-builder-container"></div>
+        
+        <button class="btn btn-secondary" onclick="addCarriageBuilder()">🚃 Aggiungi Vettura</button>
+        <button class="btn btn-success" onclick="loadDemoData()">📥 Carica Demo</button>
+        <button class="btn" onclick="saveAndShare()">💾 Salva & Genera Link</button>
+        
+        <div id="share-area" class="share-box hidden">
+          <h3>✅ Modulo Creato con Successo!</h3>
+          <p style="margin: 0.8rem 0; color: var(--text-muted)">Copia il link o condividilo direttamente su WhatsApp:</p>
+          <div class="link-display" id="share-link"></div>
+          <a id="wa-share-btn" class="btn" href="#" target="_blank">📱 Invia su WhatsApp</a>
+          <button class="btn btn-secondary" onclick="copyLink()">📋 Copia Link</button>
+        </div>
+      </div>
+
+      <!-- VIEW: FILL (PUBBLICA) -->
+      <div id="view-fill">
+        <div class="info-box">
+          <strong>📝 Compila la segnalazione:</strong><br>
+          Inserisci i dati del treno e seleziona le problematiche rilevate per ogni vettura
+        </div>
+        
+        <h2 id="fill-title">Caricamento...</h2>
+        <input type="text" id="fill-train" class="input-field" placeholder="N. Treno">
+        <input type="text" id="fill-track" class="input-field" placeholder="Binario">
+        <div id="fill-carriages"></div>
+        <button class="btn" onclick="submitResponse()">🚀 Invia Segnalazione</button>
+      </div>
+
+      <!-- VIEW: DASHBOARD (PROTETTA) -->
+      <div id="view-dashboard" class="hidden">
+        <div class="info-box warning">
+          <strong>🔐 Area Amministrativa</strong><br>
+          Solo gli utenti autorizzati possono visualizzare le risposte.
+        </div>
+        
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+          <h2 style="margin: 0;">📊 Segnalazioni Ricevute</h2>
+          <button class="btn btn-danger" onclick="clearAllData()" style="padding: 0.5rem 1rem; font-size: 0.85rem;">🗑 Cancella Tutto</button>
+        </div>
+        <div id="responses-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 🔐 LOGIN MODAL -->
+  <div id="login-modal" class="modal-overlay hidden">
+    <div class="modal">
+      <h3>🔐 Accesso Amministratore</h3>
+      <p style="color: var(--text-muted); margin-bottom: 1rem;">Inserisci la password per accedere</p>
+      <input type="password" id="admin-password" class="input-field" placeholder="Password" autocomplete="off">
+      <div class="error-msg" id="login-error"></div>
+      <div class="modal-buttons">
+        <button class="btn btn-secondary" onclick="closeLoginModal()">Annulla</button>
+        <button class="btn" onclick="checkPassword()">Accedi</button>
+      </div>
+      <p style="margin-top: 1.5rem; font-size: 0.8rem; color: var(--text-muted);">
+        ⚠️ La password è visibile nel codice sorgente. Per produzione, usa un backend sicuro.
+      </p>
+    </div>
+  </div>
+
+  <script>
+    // 🔹 CONFIGURAZIONE JSONBIN.IO - CREDENZIALI INSERITE
+    const JSONBIN_CONFIG = {
+      apiKey: '$2a$10$tVUGmLSwGE0L2AnvZ3Abm.tTBK0rCWTBA6iTZUiZFubuPozhm9iMy',
+      binId: '69e4c3b7856a6821894da11a',
+      baseUrl: 'https://api.jsonbin.io/v3/b'
+    };
+
+    // 🔹 CONFIGURAZIONE ADMIN
+    const ADMIN_CONFIG = {
+      password: 'Qwerty1993', // ⚠️ In produzione: usare hash + backend
+      storageKey: 'tr_admin_auth'
+    };
+
+    // 🔹 FUNZIONI API JSONBIN
+    async function jsonbinGet() {
+      try {
+        const res = await fetch(`${JSONBIN_CONFIG.baseUrl}/${JSONBIN_CONFIG.binId}`, {
+          headers: {
+            'X-Access-Key': JSONBIN_CONFIG.apiKey,
+            'Content-Type': 'application/json'
+          }
+        });
+        if(!res.ok) throw new Error('Errore lettura: ' + res.status);
+        const data = await res.json();
+        return data.record;
+      } catch(e) {
+        console.error('❌ JSONBin GET error:', e);
+        // Fallback a localStorage se API fallisce
+        return {
+          forms: JSON.parse(localStorage.getItem('tr_forms') || '{}'),
+          responses: JSON.parse(localStorage.getItem('tr_responses') || '{}')
+        };
+      }
+    }
+
+    async function jsonbinSave(data) {
+      try {
+        const res = await fetch(`${JSONBIN_CONFIG.baseUrl}/${JSONBIN_CONFIG.binId}`, {
+          method: 'PUT',
+          headers: {
+            'X-Access-Key': JSONBIN_CONFIG.apiKey,
+            'Content-Type': 'application/json',
+            'X-Master-Key': JSONBIN_CONFIG.apiKey
+          },
+          body: JSON.stringify(data)
+        });
+        if(!res.ok) throw new Error('Errore salvataggio: ' + res.status);
+        return true;
+      } catch(e) {
+        console.error('❌ JSONBin PUT error:', e);
+        // Fallback a localStorage
+        localStorage.setItem('tr_forms', JSON.stringify(data.forms));
+        localStorage.setItem('tr_responses', JSON.stringify(data.responses));
+        return false;
+      }
+    }
+
+    // 🔹 STATO GLOBALE
+    let forms = {};
+    let responses = {};
+    let currentFormId = null;
+    let carriageCount = 0;
+    let isAdmin = false;
+
+    // 🔹 FUNZIONI ADMIN AUTH
+    function checkAdminAuth() {
+      const auth = sessionStorage.getItem(ADMIN_CONFIG.storageKey);
+      isAdmin = (auth === 'authenticated');
+      updateAdminUI();
+      return isAdmin;
+    }
+
+    function setAdminAuth(value) {
+      if(value) {
+        sessionStorage.setItem(ADMIN_CONFIG.storageKey, 'authenticated');
+        isAdmin = true;
+      } else {
+        sessionStorage.removeItem(ADMIN_CONFIG.storageKey);
+        isAdmin = false;
+      }
+      updateAdminUI();
+    }
+
+    function updateAdminUI() {
+      // Aggiorna badge e pulsante logout
+      document.getElementById('admin-status').classList.toggle('hidden', !isAdmin);
+      
+      // Aggiorna stato tabs
+      document.getElementById('tab-create').classList.toggle('locked', !isAdmin);
+      document.getElementById('tab-dashboard').classList.toggle('locked', !isAdmin);
+      
+      // Se non admin e prova ad accedere a view protette, torna a fill
+      if(!isAdmin) {
+        const activeView = document.querySelector('.tab.active');
+        if(activeView?.dataset.view === 'create' || activeView?.dataset.view === 'dashboard') {
+          document.querySelector('[data-view="fill"]').click();
+        }
+      }
+    }
+
+    function openLoginModal(targetView = 'create') {
+      document.getElementById('login-modal').classList.remove('hidden');
+      document.getElementById('admin-password').value = '';
+      document.getElementById('login-error').textContent = '';
+      document.getElementById('admin-password').focus();
+      
+      // Salva la view target per redirect dopo login
+      document.getElementById('admin-password').dataset.target = targetView;
+      
+      // Enter per submit
+      document.getElementById('admin-password').onkeypress = (e) => {
+        if(e.key === 'Enter') checkPassword();
+      };
+    }
+
+    function closeLoginModal() {
+      document.getElementById('login-modal').classList.add('hidden');
+      document.getElementById('login-error').textContent = '';
+    }
+
+    function checkPassword() {
+      const input = document.getElementById('admin-password').value;
+      const errorEl = document.getElementById('login-error');
+      
+      if(input === ADMIN_CONFIG.password) {
+        setAdminAuth(true);
+        closeLoginModal();
+        
+        // Redirect alla view richiesta
+        const target = document.getElementById('admin-password').dataset.target;
+        if(target && target !== 'fill') {
+          document.querySelector(`[data-view="${target}"]`)?.click();
+        }
+      } else {
+        errorEl.textContent = '❌ Password errata';
+        document.getElementById('admin-password').value = '';
+        document.getElementById('admin-password').focus();
+      }
+    }
+
+    function logout() {
+      if(confirm('Vuoi uscire dall\'area amministrativa?')) {
+        setAdminAuth(false);
+        document.querySelector('[data-view="fill"]').click();
+      }
+    }
+
+    // 🔹 INIZIALIZZAZIONE DATI
+    async function initData() {
+      const data = await jsonbinGet();
+      forms = data.forms || {};
+      responses = data.responses || {};
+      checkAdminAuth(); // Verifica auth all'avvio
+    }
+
+    // 🔹 GESTIONE TAB CON PROTEZIONE
+    document.querySelectorAll('.tab').forEach(tab => {
+      tab.addEventListener('click', (e) => {
+        const view = tab.dataset.view;
+        
+        // Se view protetta e non admin, mostra login
+        if((view === 'create' || view === 'dashboard') && !isAdmin) {
+          e.preventDefault();
+          openLoginModal(view);
+          return;
+        }
+        
+        // Procedi con cambio tab normale
+        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        document.querySelectorAll('[id^="view-"]').forEach(v => v.classList.add('hidden'));
+        document.getElementById(`view-${view}`).classList.remove('hidden');
+        
+        if(view === 'dashboard') {
+          renderDashboard();
+        }
+      });
+    });
+
+    // 🔹 BUILDER: AGGIUNGI VETTURA
+    function addCarriageBuilder(name = '', options = []) {
+      const container = document.getElementById('carriages-builder-container');
+      const idx = carriageCount++;
+      const div = document.createElement('div');
+      div.className = 'carriage-builder';
+      div.dataset.idx = idx;
+      
+      let optionsHTML = '';
+      options.forEach(opt => {
+        optionsHTML += `<div class="option-pill">${opt} <span class="remove-opt" onclick="this.parentElement.remove()">×</span></div>`;
+      });
+      
+      div.innerHTML = `
+        <div class="carriage-header">
+          <strong>🚃 Vettura #${idx+1}</strong>
+          <button class="btn btn-danger" onclick="this.closest('.carriage-builder').remove()" style="padding: 0.4rem 0.8rem; font-size: 0.85rem;">🗑 Rimuovi</button>
+        </div>
+        <input type="text" class="input-field c-name" placeholder="Nome/N° Vettura (es. Carrozza A, Prima Classe...)" value="${name}">
+        <div class="options-container" data-opts="${idx}">${optionsHTML}</div>
+        <div style="display:flex; gap:0.5rem; margin-top:0.5rem;">
+          <input type="text" class="input-field opt-input" placeholder="Aggiungi opzione checkbox (es. 'Bagno sporco', 'Sedile rotto')...">
+          <button class="btn btn-secondary" onclick="addOptionToBuilder(this, ${idx})" style="padding: 0.9rem 1.2rem;">+</button>
+        </div>
+      `;
+      container.appendChild(div);
+    }
+
+    function addOptionToBuilder(btn, idx) {
+      const parent = btn.closest('.carriage-builder');
+      const input = parent.querySelector('.opt-input');
+      const val = input.value.trim();
+      if(!val) return;
+      
+      const optsContainer = parent.querySelector('.options-container');
+      const pill = document.createElement('div');
+      pill.className = 'option-pill';
+      pill.innerHTML = `${val} <span class="remove-opt" onclick="this.parentElement.remove()">×</span>`;
+      optsContainer.appendChild(pill);
+      input.value = '';
+      input.focus();
+    }
+
+    // 🔹 CARICA DATI DEMO
+    function loadDemoData() {
+      document.getElementById('form-title').value = 'Controllo Igienizzazione Treni';
+      document.getElementById('label-train').value = 'N. Treno';
+      document.getElementById('label-track').value = 'Binario';
+      
+      addCarriageBuilder('Carrozza 1 - Prima Classe', ['Bagno pulito', 'Bagno sporco', 'Sedili danneggiati', 'Pavimento sporco', 'Aria condizionata OK']);
+      addCarriageBuilder('Carrozza 2 - Seconda Classe', ['Bagno pulito', 'Bagno sporco', 'Sedili danneggiati', 'Pavimento sporco', 'Rifiuti presenti']);
+      addCarriageBuilder('Carrozza Ristorante', ['Bagno pulito', 'Tavoli puliti', 'Attrezzature funzionanti', 'Scorte sufficienti']);
+    }
+
+    // 🔹 SALVATAGGIO & CONDIVISIONE
+    async function saveAndShare() {
+      const title = document.getElementById('form-title').value.trim() || 'Modulo Segnalazioni';
+      const labelTrain = document.getElementById('label-train').value.trim() || 'N. Treno';
+      const labelTrack = document.getElementById('label-track').value.trim() || 'Binario';
+      
+      const carriages = [];
+      document.querySelectorAll('.carriage-builder').forEach(div => {
+        const name = div.querySelector('.c-name').value.trim() || `Vettura ${carriages.length+1}`;
+        const options = Array.from(div.querySelectorAll('.option-pill')).map(p => p.firstChild.textContent.trim());
+        if(options.length === 0) {
+          alert(`⚠️ Aggiungi almeno un'opzione per "${name}"`);
+          return;
+        }
+        carriages.push({ name, options });
+      });
+
+      if(carriages.length === 0) return alert('⚠️ Aggiungi almeno una vettura!');
+
+      const id = 'f_' + Date.now().toString(36);
+      forms[id] = { title, labelTrain, labelTrack, carriages, created: new Date().toISOString() };
+      responses[id] = [];
+      
+      await syncData();
+
+      const baseUrl = window.location.origin + window.location.pathname;
+      const shareUrl = `${baseUrl}?form=${id}`;
+      const waMsg = encodeURIComponent(`📋 *${title}*\n\nCompila le segnalazioni del treno:\n👉 ${shareUrl}`);
+      
+      document.getElementById('share-link').textContent = shareUrl;
+      document.getElementById('wa-share-btn').href = `https://wa.me/?text=${waMsg}`;
+      document.getElementById('share-area').classList.remove('hidden');
+      document.getElementById('share-area').scrollIntoView({ behavior: 'smooth' });
+    }
+
+    async function syncData() {
+      await jsonbinSave({ forms, responses });
+    }
+
+    function copyLink() {
+      const link = document.getElementById('share-link').textContent;
+      navigator.clipboard.writeText(link).then(() => {
+        alert('✅ Link copiato negli appunti!');
+      });
+    }
+
+    // 🔹 COMPILAZIONE (PUBBLICA)
+    function loadFormToFill(id) {
+      if(!forms[id]) {
+        document.getElementById('fill-title').textContent = '❌ Modulo non trovato';
+        document.getElementById('fill-carriages').innerHTML = '<p style="text-align: center; color: var(--danger); padding: 2rem;">Il modulo richiesto non esiste o è stato eliminato.</p>';
+        return;
+      }
+      currentFormId = id;
+      const f = forms[id];
+      document.getElementById('fill-title').textContent = f.title;
+      document.getElementById('fill-train').placeholder = f.labelTrain;
+      document.getElementById('fill-track').placeholder = f.labelTrack;
+      
+      const container = document.getElementById('fill-carriages');
+      container.innerHTML = '';
+
+      f.carriages.forEach((c, i) => {
+        const section = document.createElement('div');
+        section.className = 'carriage-section';
+        section.innerHTML = `<div class="carriage-title">🚃 ${c.name}</div><div class="checkbox-grid" data-carriage="${i}"></div>`;
+        
+        const grid = section.querySelector('.checkbox-grid');
+        c.options.forEach((opt, j) => {
+          const capsule = document.createElement('div');
+          capsule.className = 'check-capsule';
+          capsule.innerHTML = `
+            <input type="checkbox" id="c${i}_o${j}" value="${opt}" data-carriage="${i}">
+            <label for="c${i}_o${j}">${opt}</label>
+          `;
+          grid.appendChild(capsule);
+        });
+        container.appendChild(section);
+      });
+    }
+
+    async function submitResponse() {
+      if(!currentFormId) return;
+      const train = document.getElementById('fill-train').value.trim();
+      const track = document.getElementById('fill-track').value.trim();
+      
+      if(!train || !track) return alert('⚠️ Inserisci N. Treno e Binario.');
+
+      const carriageData = [];
+      let hasSelection = false;
+      
+      document.querySelectorAll('.checkbox-grid').forEach(grid => {
+        const idx = grid.dataset.carriage;
+        const checked = Array.from(grid.querySelectorAll('input:checked')).map(i => i.value);
+        if(checked.length > 0) hasSelection = true;
+        carriageData.push({ index: parseInt(idx), selected: checked });
+      });
+
+      if(!hasSelection) return alert('⚠️ Seleziona almeno una segnalazione per vettura.');
+
+      responses[currentFormId].push({
+        train, track, carriages: carriageData, date: new Date().toISOString()
+      });
+      
+      await syncData();
+      
+      alert('✅ Segnalazione inviata con successo!');
+      document.querySelectorAll('#fill-carriages input:checked').forEach(i => i.checked = false);
+      document.getElementById('fill-train').value = '';
+      document.getElementById('fill-track').value = '';
+    }
+
+    // 🔹 DASHBOARD (PROTETTA)
+    function renderDashboard() {
+      if(!isAdmin) {
+        document.getElementById('responses-list').innerHTML = '<p style="text-align:center; color: var(--danger); padding: 2rem;">🔐 Accesso negato. Autenticati per visualizzare le risposte.</p>';
+        return;
+      }
+      
+      const list = document.getElementById('responses-list');
+      list.innerHTML = '';
+      
+      const allResponses = Object.values(responses).flat();
+      
+      if(allResponses.length === 0) {
+        list.innerHTML = '<div class="info-box" style="text-align: center; padding: 3rem 1rem;"><strong>📭 Nessuna segnalazione</strong><br><br>Non sono ancora state inviate segnalazioni.<br>Crea un modulo e condividilo per iniziare a raccogliere dati.</div>';
+        return;
+      }
+
+      let totalResponses = 0;
+      
+      for(const formId in responses) {
+        if(responses[formId].length === 0) continue;
+        const f = forms[formId];
+        if(!f) continue;
+        
+        responses[formId].forEach((resp, idx) => {
+          totalResponses++;
+          const card = document.createElement('div');
+          card.className = 'response-card';
+          
+          let carriagesHTML = '';
+          resp.carriages.forEach(c => {
+            const cName = f.carriages[c.index]?.name || `Vettura ${c.index}`;
+            const selections = c.selected.length > 0 
+              ? c.selected.map(s => `<span class="selection-tag">✅ ${s}</span>`).join('')
+              : '<span style="color: var(--text-muted); font-size: 0.85rem;">Nessuna selezione</span>';
+            
+            carriagesHTML += `
+              <div style="margin: 0.6rem 0; padding-left: 0.8rem; border-left: 2px solid var(--accent-glow);">
+                <div style="color: var(--accent); font-weight: 500; margin-bottom: 0.3rem;">🚃 ${cName}</div>
+                ${selections}
+              </div>
+            `;
+          });
+          
+          card.innerHTML = `
+            <div class="resp-meta">
+              <span><strong>${f.title}</strong> <span class="badge">#${idx+1}</span></span>
+              <span>🕐 ${new Date(resp.date).toLocaleString('it-IT')}</span>
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-bottom: 0.8rem;">
+              <div class="resp-field"><span class="resp-label">${f.labelTrain}:</span> <strong>${resp.train}</strong></div>
+              <div class="resp-field"><span class="resp-label">${f.labelTrack}:</span> <strong>${resp.track}</strong></div>
+            </div>
+            ${carriagesHTML}
+          `;
+          list.appendChild(card);
+        });
+      }
+      
+      const summary = document.createElement('div');
+      summary.style.cssText = 'text-align: center; padding: 1rem; margin-bottom: 1rem; background: rgba(0,243,255,0.1); border-radius: 20px; border: 1px solid var(--accent);';
+      summary.innerHTML = `<strong>📊 Totale segnalazioni ricevute: ${totalResponses}</strong>`;
+      list.insertBefore(summary, list.firstChild);
+    }
+
+    async function clearAllData() {
+      if(!isAdmin) return alert('🔐 Accesso negato.');
+      
+      if(confirm('⚠️ Sei sicuro di voler cancellare TUTTI i dati? Questa azione è irreversibile.')) {
+        forms = {};
+        responses = {};
+        await syncData();
+        renderDashboard();
+        alert('🗑 Tutti i dati sono stati cancellati.');
+      }
+    }
+
+    // 🔹 AVVIO AUTOMATICO
+    window.addEventListener('DOMContentLoaded', async () => {
+      await initData();
+      
+      const params = new URLSearchParams(window.location.search);
+      if(params.has('form')) {
+        // Se c'è un form nell'URL, vai direttamente alla compilazione (sempre pubblica)
+        loadFormToFill(params.get('form'));
+        document.querySelector('[data-view="fill"]').click();
+      } else {
+        // Altrimenti mostra la view di default (fill per utenti normali)
+        document.querySelector('[data-view="fill"]').click();
+      }
+    });
+  </script>
+</body>
+</html>
